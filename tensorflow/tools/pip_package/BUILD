@@ -27,6 +27,10 @@ load(
 )
 load("//tensorflow/tools/pip_package/utils:tf_wheel.bzl", "tf_wheel", "tf_wheel_dep")
 
+_cuda_version = _cudart_version or "12"
+
+cuda_major_version_number = _cuda_version.split(".")[0]
+
 package(default_visibility = ["//visibility:public"])
 
 # This returns a list of headers of all public header libraries (e.g.,
@@ -417,7 +421,7 @@ py_test(
         "cpu",
         "manual",
     ],
-    deps = if_wheel_dependency(tf_wheel_dep()) + [
+    deps = if_wheel_dependency([":prebuilt_tf_py_import"]) + [
         "@pypi//absl_py",
     ],
 )
@@ -437,7 +441,7 @@ py_test(
         "gpu",
         "manual",
     ],
-    deps = if_wheel_dependency(tf_wheel_dep()) + [
+    deps = if_wheel_dependency([":prebuilt_tf_py_import"]) + [
         "@pypi//absl_py",
     ],
 )
@@ -485,24 +489,32 @@ verify_manylinux_compliance_test(
     x86_64_compliance_tag = "manylinux_2_27_x86_64",
 )
 
+_nvidia_deps_cu13 = [
+    "nvidia_cudnn",
+    "nvidia_nccl",
+    "nvidia_nvshmem",
+]
+
+_nvidia_deps = [
+    "nvidia_cublas",
+    "nvidia_cuda_cupti",
+    "nvidia_cuda_nvcc",
+    "nvidia_cuda_nvrtc",
+    "nvidia_cuda_runtime",
+    "nvidia_cufft",
+    "nvidia_curand",
+    "nvidia_cusolver",
+    "nvidia_cusparse",
+    "nvidia_nvjitlink",
+]
+
+_cuda_wheel_deps = ["@pypi//" + dep + ("" if cuda_major_version_number == "13" else "_cu" + cuda_major_version_number) for dep in _nvidia_deps] + \
+                   ["@pypi//" + dep + ("_cu13" if cuda_major_version_number == "13" else "_cu" + cuda_major_version_number) for dep in _nvidia_deps_cu13]
+
 py_import(
     name = "tf_py_import",
     wheel = ":wheel",
-    wheel_deps = if_cuda([
-        "@pypi//nvidia_cublas_cu12",
-        "@pypi//nvidia_cuda_cupti_cu12",
-        "@pypi//nvidia_cuda_nvcc_cu12",
-        "@pypi//nvidia_cuda_nvrtc_cu12",
-        "@pypi//nvidia_cuda_runtime_cu12",
-        "@pypi//nvidia_cudnn_cu12",
-        "@pypi//nvidia_cufft_cu12",
-        "@pypi//nvidia_curand_cu12",
-        "@pypi//nvidia_cusolver_cu12",
-        "@pypi//nvidia_cusparse_cu12",
-        "@pypi//nvidia_nccl_cu12",
-        "@pypi//nvidia_nvjitlink_cu12",
-        "@pypi//nvidia_nvshmem_cu12",
-    ]),
+    wheel_deps = if_cuda(_cuda_wheel_deps),
     deps = [
         "@pypi//absl_py",
         "@pypi//astunparse",
@@ -518,4 +530,10 @@ py_import(
         "@pypi//typing_extensions",
         "@pypi//wrapt",
     ],
+)
+
+py_import(
+    name = "prebuilt_tf_py_import",
+    wheel = tf_wheel_dep(),
+    wheel_deps = if_cuda(_cuda_wheel_deps),
 )
